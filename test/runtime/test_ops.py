@@ -2683,6 +2683,25 @@ class TestOps(TensorTestCase):
                          lambda x: x.log_softmax().nll_loss(Tensor(target), ignore_index=1),
                          vals=[logits])
 
+  def test_huber_loss(self):
+    for delta in (1.0, 2.0):
+      for r in ("mean", "sum", "none"):
+        helper_test_op([(4,10), (4,10)], lambda x,y: torch.nn.functional.huber_loss(x, y, delta=delta, reduction=r),
+                                           lambda x,y: x.huber_loss(y, delta=delta, reduction=r))
+
+  def test_huber_loss_expected_values(self):
+    pred, target = [[0.0, 2.0, 3.0], [1.25, 1.5, 1.0]], [[0.5, 0.5, 0.0], [1.0, 0.0, 4.0]]
+    for delta, expected in ((2.0, [[0.125, 1.125, 4.0], [0.03125, 1.125, 4.0]]),
+                            (1.0, [[0.125, 1.0, 2.5], [0.03125, 1.0, 2.5]])):
+      np.testing.assert_allclose(Tensor(pred).huber_loss(Tensor(target), delta=delta, reduction="none").numpy(), expected)
+    p = Tensor(pred)
+    p.huber_loss(Tensor(target), delta=2.0, reduction="sum").backward()
+    np.testing.assert_allclose(p.grad.numpy(), [[-0.5, 1.5, 2.0], [0.25, 1.5, -2.0]])
+
+  def test_huber_loss_reduction_typo(self):
+    self.helper_test_exception([(4,10), (4,10)], lambda x,y: torch.nn.functional.huber_loss(x, y, reduction="typo"),
+                                                  lambda x,y: x.huber_loss(y, reduction="typo"), expected=ValueError)
+
   def test_one_hot(self):
     data = [1, 2, 4]
     helper_test_op([], lambda: torch.nn.functional.one_hot(torch.tensor(data), 6).type(torch.int32),

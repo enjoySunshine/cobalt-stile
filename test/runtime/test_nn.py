@@ -4,11 +4,31 @@ import numpy as np
 import torch
 from tinygrad import Tensor, Device, dtypes
 from tinygrad.helpers import Context
-from tinygrad.nn import BatchNorm, ConvTranspose1d, Conv2d, LSTMCell, RMSNorm
+from tinygrad.nn import BatchNorm, ConvTranspose1d, Conv2d, LSTMCell, RMSNorm, SmoothL1Loss
 from tinygrad.nn.state import load_state_dict
 from test.helpers import needs_devices
 
 class TestNN(unittest.TestCase):
+  def test_smooth_l1_loss(self):
+    for beta in (0.0, 1.0, 2.0):
+      for r in ("mean", "sum", "none"):
+        x, y = Tensor.randn(4, 10), Tensor.randn(4, 10)
+        np.testing.assert_allclose(SmoothL1Loss(beta=beta, reduction=r)(x, y).numpy(),
+                                   torch.nn.SmoothL1Loss(beta=beta, reduction=r)(torch.tensor(x.numpy()), torch.tensor(y.numpy())).numpy(),
+                                   atol=1e-6, rtol=1e-5)
+
+  def test_smooth_l1_loss_expected_values(self):
+    pred, target = [[0.0, 2.0, 3.0], [1.25, 1.5, 1.0]], [[0.5, 0.5, 0.0], [1.0, 0.0, 4.0]]
+    for beta, expected in ((2.0, [[0.0625, 0.5625, 2.0], [0.015625, 0.5625, 2.0]]),
+                           (1.0, [[0.125, 1.0, 2.5], [0.03125, 1.0, 2.5]])):
+      np.testing.assert_allclose(SmoothL1Loss(beta=beta, reduction="none")(Tensor(pred), Tensor(target)).numpy(), expected)
+    p = Tensor(pred)
+    SmoothL1Loss(beta=2.0, reduction="sum")(p, Tensor(target)).backward()
+    np.testing.assert_allclose(p.grad.numpy(), [[-0.25, 0.75, 1.0], [0.125, 0.75, -1.0]])
+
+  def test_smooth_l1_loss_negative_beta(self):
+    with self.assertRaises(ValueError): SmoothL1Loss(beta=-1.0)
+
   def test_rmsnorm_mixed_precision_dtype(self):
     x = Tensor.empty(1, dtype=dtypes.float16)
     self.assertEqual(RMSNorm(1)(x).dtype, x.dtype)

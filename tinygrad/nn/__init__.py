@@ -302,6 +302,32 @@ class RMSNorm:
     ret = x.float().rmsnorm(eps=self.eps)
     return (ret if self.weight is None else ret * self.weight).cast(x.dtype)
 
+class SmoothL1Loss:
+  """
+  Applies the Smooth L1 loss between `input` and `target`.
+
+  For each element, the error `e = input - target` contributes `0.5 * e**2 / beta` when `|e| < beta`,
+  and `|e| - 0.5 * beta` otherwise. `beta=0` is the plain L1 loss.
+
+  NOTE: unlike `Tensor.huber_loss`, the quadratic term is scaled by `beta`.
+
+  See: https://pytorch.org/docs/stable/generated/torch.nn.SmoothL1Loss.html
+
+  ```python exec="true" source="above" session="tensor" result="python"
+  loss = nn.SmoothL1Loss(beta=1.0, reduction="none")
+  print(loss(Tensor([1.0, 2.0, 3.0]), Tensor([0.0, 2.0, 6.0])).numpy())
+  ```
+  """
+  def __init__(self, beta:float=1.0, reduction:str="mean"):
+    if beta < 0: raise ValueError(f"beta must be non-negative, got {beta}")
+    self.beta, self.reduction = beta, reduction
+
+  def __call__(self, input:Tensor, target:Tensor) -> Tensor:
+    err, abs_err = input - target, (input - target).abs()
+    if self.beta == 0: ret = abs_err
+    else: ret = (abs_err < self.beta).where(0.5 * err.square() / self.beta, abs_err - 0.5 * self.beta)
+    return ret._do_reduction(self.reduction)
+
 from tinygrad.uop.ops import UOp, KernelInfo, Ops, AxisType
 def _embedding_bwd(grad_emb:UOp, call:UOp) -> tuple:
   weight, idx = (a for a in call.src[1:] if (b:=a.unsharded_base).op is not Ops.ALLOC or b.arg.bind_on_realize)

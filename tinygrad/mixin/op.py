@@ -1833,6 +1833,27 @@ class OpMixin(ElementwiseMixin, ReduceMixin):
     nll = -self.gather(classes_dim, Y.unsqueeze(classes_dim)).squeeze(classes_dim) * masked_weight
     return nll.sum() / masked_weight.sum() if reduction == "mean" else nll._do_reduction(reduction)
 
+  def huber_loss(self, Y:Self, delta:float=1.0, reduction:ReductionStr="mean") -> Self:
+    """
+    Computes the Huber loss between `self` and `Y`.
+
+    For each element, the error `e = self - Y` contributes `0.5 * e**2` when `|e| <= delta`, and
+    `delta * (|e| - 0.5 * delta)` otherwise.
+
+    NOTE: unlike `nn.SmoothL1Loss`, the quadratic term is not scaled by `delta`.
+
+    See: https://pytorch.org/docs/stable/generated/torch.nn.functional.huber_loss.html
+
+    ```python exec="true" source="above" session="tensor" result="python"
+    t = Tensor([1.0, 2.0, 3.0])
+    Y = Tensor([0.0, 2.0, 6.0])
+    print(t.huber_loss(Y, delta=1.0).item())
+    ```
+    """
+    err = self - Y
+    abs_err = err.abs()
+    return (abs_err <= delta).where(0.5 * err.square(), delta * (abs_err - 0.5 * delta))._do_reduction(reduction)
+
   # ***** matrix ops *****
 
   def qr(self) -> tuple[Self, Self]:

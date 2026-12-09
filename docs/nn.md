@@ -13,6 +13,7 @@
 ::: tinygrad.nn.RMSNorm
 ::: tinygrad.nn.Embedding
 ::: tinygrad.nn.LSTMCell
+::: tinygrad.nn.SmoothL1Loss
 
 ## Optimizers
 
